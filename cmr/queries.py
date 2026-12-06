@@ -251,10 +251,13 @@ class Query:
         formatted_params = []
         for key, val in self.params.items():
 
-            # list params require slightly different formatting
-            if isinstance(val, list):
-                for list_val in val:
-                    formatted_params.append(f"{key}[]={list_val}")
+            # list and tuple params require slightly different formatting
+            if isinstance(val, (list, tuple)):
+                for item_val in val:
+                    if key.endswith("[]"):
+                        formatted_params.append(f"{key}={item_val}")
+                    else:
+                        formatted_params.append(f"{key}[]={item_val}")
 
             elif isinstance(val, bool):
                 formatted_params.append(f"{key}={str(val).lower()}")
