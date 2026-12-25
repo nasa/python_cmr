@@ -1007,7 +1007,7 @@ class GranuleQuery(GranuleCollectionBaseQuery):
     def _valid_state(self) -> bool:
 
         # spatial params must be paired with a collection limiting parameter
-        spatial_keys = ["point", "polygon", "bounding_box", "line"]
+        spatial_keys = ["point", "polygon", "bounding_box", "line", "circle"]
         collection_keys = ["short_name", "entry_title", "collection_concept_id"]
 
         if any(key in self.params for key in spatial_keys):
