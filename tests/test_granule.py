@@ -447,7 +447,7 @@ class TestGranuleClass(VCRTestCase):  # type: ignore
         query.point(1, 2)
         self.assertFalse(query._valid_state())
 
-        query.circle(1, 2, 3)
+        query = GranuleQuery(); query.circle(1, 2, 3)
         self.assertFalse(query._valid_state())
 
         query.polygon([(1, 1), (2, 1), (2, 2), (1, 1)])
