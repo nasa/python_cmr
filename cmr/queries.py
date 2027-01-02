@@ -2,9 +2,11 @@
 Contains all CMR query types.
 """
 
+import time
 from abc import abstractmethod
 from collections import defaultdict
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from inspect import getmembers, ismethod
 from re import search
 from typing import Iterable, Iterator
@@ -39,6 +41,33 @@ FloatLike: TypeAlias = Union[str, SupportsFloat]
 PointLike: TypeAlias = Tuple[FloatLike, FloatLike]
 
 
+def _retry_delay(value: str) -> Optional[float]:
+    """Parse Retry-After as delay-seconds or an HTTP date."""
+    value = value.strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=timezone.utc)
+    return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+
+
+def _get(url: str, **kwargs: Any) -> requests.Response:
+    """Retry a moderated CMR request once, without advancing pagination."""
+    response = requests.get(url, **kwargs)
+    if response.status_code == 429 and "Retry-After" in response.headers:
+        delay = _retry_delay(response.headers["Retry-After"])
+        # Surface long waits to the caller instead of retrying early.
+        if delay is not None and delay <= 3600:
+            time.sleep(delay)
+            response = requests.get(url, **kwargs)
+    response.raise_for_status()
+    return response
+
+
 class Query:
     """
     Base class for all CMR queries.
@@ -71,7 +100,7 @@ class Query:
 
         url = self._build_url()
 
-        results = []
+        results: List[Any] = []
         headers = dict(self.headers or {})
         more_results = True
         n_results = 0
@@ -79,10 +108,9 @@ class Query:
         while more_results:
             # Only get what we need on the last page.
             page_size = min(limit - n_results, 2000)
-            response = requests.get(
+            response = _get(
                 url, headers=headers, params={"page_size": page_size}
             )
-            response.raise_for_status()
 
             # Explicitly track the number of results we have because the length
             # of the results list will only match the number of entries fetched
@@ -113,8 +141,7 @@ class Query:
 
         url = self._build_url()
 
-        response = requests.get(url, headers=self.headers, params={"page_size": 0})
-        response.raise_for_status()
+        response = _get(url, headers=self.headers, params={"page_size": 0})
 
         return int(response.headers["CMR-Hits"])
 
@@ -170,8 +197,7 @@ class Query:
         params = {"page_size": min(max(1, page_size), 2000)}
 
         while True:
-            response = requests.get(url, headers=headers, params=params)
-            response.raise_for_status()
+            response = _get(url, headers=headers, params=params)
 
             if self._format == "json":
                 yield from response.json()["feed"]["entry"]
@@ -1185,10 +1211,9 @@ class ToolServiceVariableBaseQuery(Query):
         page = 1
         while len(results) < limit:
 
-            response = requests.get(
+            response = _get(
                 url, params={"page_size": page_size, "page_num": page}
             )
-            response.raise_for_status()
 
             if self._format == "json":
                 latest = response.json()['items']

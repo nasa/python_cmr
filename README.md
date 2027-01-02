@@ -20,6 +20,10 @@ EOSDIS [Common Metadata Repository API](https://cmr.earthdata.nasa.gov/search/).
 API intuitive and less error-prone by providing methods that will preemptively check for invalid input and handle the
 URL encoding the CMR API expects.
 
+If CMR returns [HTTP 429](https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html#request-moderation)
+with a valid `Retry-After` delay of up to one hour, the client waits and retries the same request once.
+Longer delays, missing or invalid headers, and a second 429 raise the HTTP error for the caller to handle.
+
 Getting access to NASA's earth science metadata is as simple as this:
 
 ```python
